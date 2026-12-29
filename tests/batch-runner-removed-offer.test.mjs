@@ -14,7 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { delimiter, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { ROOT, getBash, ownRootEnv, rmSync } from './helpers.mjs';
+import { ROOT, getBash, installHeadlessLaunch, ownRootEnv, rmSync } from './helpers.mjs';
 import { describeSpawn } from './helpers/describe-spawn.mjs';
 
 const STATE_HEADER = 'id\turl\tstatus\tstarted_at\tcompleted_at\treport_num\tscore\terror\tretries\n';
@@ -57,6 +57,7 @@ function fixture(edit, { offers = ['a', 'b'], state = '', recovery = '', editOn 
       '',
     ].join('\n'));
   }
+  installHeadlessLaunch(root);
   writeFileSync(file('reserve-report-num.mjs'), [
     "import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';",
     "if (process.argv.includes('--release')) {",
