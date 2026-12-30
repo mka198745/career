@@ -48,14 +48,14 @@ export const SENSITIVE_PATTERNS = [
     // now or in the future require sponsorship for employment".
     category: "visa",
     pattern:
-      /\b(visas?|sponsorship|sponsor|immigration|work permits?|h-?1-?b|tn visa|green card|citizenship|citizen of|nationality|residency status|permanent resident)\b/i,
+      /\b(visas?|visum|visado|parrainage de visa|sponsorship|sponsor|immigration|work permits?|h-?1-?b|tn visa|green card|citizenship|citizen of|nationality|residency status|permanent resident|aufenthaltstitel|niederlassungserlaubnis|titre de s[eé]jour|permis de travail|verblijfsvergunning|permesso di soggiorno|visto de trabalho|zezwolenie na pobyt|uppeh[aå]llstillst[aå]nd|arbeitsvisum|visum)(?![\p{L}\p{N}])/iu,
   },
   {
     // Right to work. Written as prefixes rather than whole words because the
     // forms spell it a dozen ways ("authorised", "authorization", "authorized").
     category: "work-authorization",
     pattern:
-      /(\bwork authoris|\bwork authoriz|\bemployment authoris|\bemployment authoriz|\bauthoris(?:ed|ation) to work|\bauthoriz(?:ed|ation) to work|\blegally (?:able|entitled|authoris|authoriz)|\bright to work\b|\beligib(?:le|ility) to work)/i,
+      /(\bwork authoris|\bwork authoriz|\bemployment authoris|\bemployment authoriz|\bauthoris(?:ed|ation) to work|\bauthoriz(?:ed|ation) to work|\blegally (?:able|entitled|authoris|authoriz)|\bright to work\b|\beligib(?:le|ility) to work|\barbeitserlaubnis|\barbeitsberechtigung|\bberechtigt zu arbeiten|\bautorisation de travail|\bdroit de travailler|\bwerkvergunning|\brecht om te werken|\bautorizaci[oó]n (?:para trabajar|de trabajo)|\bautorizzazione al lavoro|\bpermesso di lavoro|\bautoriza[cç][aã]o (?:de trabalho|para trabalhar)|\bzezwolenie na prac[eę]|\bprawo do pracy|\barbetstillst[aå]nd|\br[aä]tt att arbeta|\bwerkvergunning|\bpermiso de trabajo)/i,
   },
   {
     // Pay. "compensation" is included knowing it also catches a question about
@@ -68,14 +68,14 @@ export const SENSITIVE_PATTERNS = [
     // expectations" only ever matched by accident of the bare `salary`.
     category: "salary",
     pattern:
-      /\b(salary|salaries|compensation|remuneration|current pay|expected pay|desired pay|salary expectations?|pay expectations?|pay range|expected rate|desired rate|rate expectations?|hourly rate|day rate|equity expectations?|bonus expectations?)\b/i,
+      /\b(salary|salaries|compensation|remuneration|current pay|expected pay|desired pay|salary expectations?|pay expectations?|pay range|expected rate|desired rate|rate expectations?|hourly rate|day rate|equity expectations?|bonus expectations?|gehaltsvorstellung(?:en)?|gehaltswunsch|verg[uü]tung|pr[eé]tentions? salariales?|salaire souhait[eé]|r[eé]mun[eé]ration|salarisverwachting|salariswens|salaris|beloning|expectativas salariales|pretensi[oó]n salarial|salario esperado|remuneraci[oó]n|retribuzione attesa|aspettative salariali|stipendio|pretens[aã]o salarial|sal[aá]rio desejado|oczekiwania (?:finansowe|p[lł]acowe)|wynagrodzenie|l[oö]nef[oö]rv[aä]ntan|l[oö]neanspr[aå]k|l[oö]n)(?![\p{L}\p{N}])/iu,
   },
   {
     // Protected characteristics, plus the self-identification blocks that carry
     // them. Accommodation and medical questions sit here for the same reason.
     category: "demographic",
     pattern:
-      /\b(gender|sex|race|racial|ethnicity|ethnic|disabilit(?:y|ies)|veterans?|sexual orientation|pronouns|marital status|religion|religious|date of birth|birth ?date|your age|age range|age group|how old are you|eeoc?|equal (?:employment )?opportunity|protected (?:veteran|class)|self-?identif|reasonable accommodation|medical condition|pregnan)/i,
+      /\b(gender|sex|race|racial|ethnicity|ethnic|disabilit(?:y|ies)|veterans?|sexual orientation|pronouns|marital status|religion|religious|date of birth|birth ?date|your age|age range|age group|how old are you|eeoc?|equal (?:employment )?opportunity|protected (?:veteran|class)|self-?identif|reasonable accommodation|medical condition|pregnan|nationalit[aä]t|nationalitet|staatsangeh[oö]rigkeit|geschlecht|geburtsdatum|familienstand|nationalit[eé]|situation de famille|date de naissance|nationaliteit|geslacht|geboortedatum|burgerlijke staat|nacionalidad|g[eé]nero|fecha de nacimiento|estado civil|cittadinanza|nazionalit[aà]|genere|data di nascita|nacionalidade|g[eê]nero|data de nascimento|obywatelstwo|narodowo[sś][cć]|p[lł]e[cć]|data urodzenia|medborgarskap|k[oö]n|f[oö]delsedatum)(?![\p{L}\p{N}])/iu,
   },
   {
     // Background and legal history.
