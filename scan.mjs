@@ -3341,7 +3341,12 @@ export function normalizeRoleForDedup(role) {
   // "エンジニア（東京）" and "エンジニア（大阪）" remain two keys. Teaching the
   // suffix vocabulary other scripts is a separate change (new vocabulary, not
   // a key fix) and is deliberately out of scope here.
+  // A board title is short; a string far past this is hostile padding. The
+  // suffix loop's trailed regex `^(.*)\s*[-–—,]\s+...` backtracks over a long
+  // whitespace run at every separator candidate (O(n^2)), so clamp up front.
+  const MAX_ROLE_LENGTH = 300;
   let title = String(role ?? '').normalize('NFKC').toLowerCase();
+  if (title.length > MAX_ROLE_LENGTH) title = title.slice(0, MAX_ROLE_LENGTH);
   while (true) {
     // Bracketed: "Engineering Manager (Remote)", "… [US]".
     const bracketed = title.match(/\s*[\[(]([^[\]()]+)[\])]\s*$/);
