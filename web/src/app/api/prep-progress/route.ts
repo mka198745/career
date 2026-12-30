@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { careerOpsRoot } from "@/lib/career-ops";
-import { atomicWrite } from "@/lib/core/safe-write";
+import { atomicWrite, resolveUserFileWriteTarget } from "@/lib/core/safe-write";
 import { readBytesUpTo } from "@/lib/json-body";
 import {
   hasOversizedTask,
@@ -122,7 +122,9 @@ export async function PUT(req: Request) {
   const writeLimit = progressStateLimit(progressBytes(saved));
   if (progressBytes(next) > writeLimit) return tooLarge(writeLimit);
   try {
-    atomicWrite(file(), JSON.stringify({ ticks: next.ticks, tasks: next.tasks }, null, 2));
+    // Follow a linked data/prep-progress.json so the save updates the shared
+    // file instead of replacing the link with a regular copy.
+    atomicWrite(resolveUserFileWriteTarget(file()), JSON.stringify({ ticks: next.ticks, tasks: next.tasks }, null, 2));
     return Response.json({ ok: true, ...next }); // what is on disk now, which the viewer then displays
   } catch {
     return Response.json({ error: "Could not write data/prep-progress.json." }, { status: 500 });
