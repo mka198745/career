@@ -7,7 +7,7 @@ import { isMainModule } from './lib/is-main-module.mjs';
 import { flagValue, hasFlag, validateFlags } from './lib/cli-flags.mjs';
 import { localToday } from './lib/local-today.mjs';
 import { releaseOrWarn } from './lib/dir-lock.mjs';
-import { JD_HEADING_RE } from './lib/jd-archive-section.mjs';
+import { JD_HEADING_RE, NEXT_REPORT_SECTION_RE } from './lib/jd-archive-section.mjs';
 import { acquireReportLock } from './lib/report-lock.mjs';
 
 export const APPLICATION_ANSWERS_HEADING = '## Application Answers';
@@ -280,8 +280,41 @@ function maskOldValueLines(body) {
   }).join('\n');
 }
 
+/**
+ * Spans of the report that hold an archived posting (untrusted text): from a
+ * "## Job Description ..." heading to the next known report section (or the
+ * real "## Application Answers" heading, or end of file). A planted
+ * "## Application Answers" inside this span is posting text, not the
+ * candidate's saved answers (#2789).
+ * @param {string} report
+ * @returns {[number, number][]}
+ */
+function jdArchiveSpans(report) {
+  const spans = [];
+  for (const m of report.matchAll(new RegExp(JD_HEADING_RE.source, 'gim'))) {
+    const rest = report.slice(m.index + m[0].length);
+    const next = rest.search(NEXT_REPORT_SECTION_RE);
+    spans.push([m.index, next === -1 ? report.length : m.index + m[0].length + next]);
+  }
+  return spans;
+}
+
+function findAnswersHeading(report) {
+  const spans = jdArchiveSpans(report);
+  const inArchive = (index) => spans.some(([from, to]) => index >= from && index < to);
+  let from = 0;
+  for (;;) {
+    const slice = report.slice(from);
+    const heading = findUnfencedHeading(slice, /^## Application Answers[ \t]*$/);
+    if (!heading) return null;
+    const index = from + heading.index;
+    if (!inArchive(index)) return { index, 0: heading[0] };
+    from = index + heading[0].length;
+  }
+}
+
 function extractSectionSpan(report) {
-  const heading = findUnfencedHeading(report, /^## Application Answers[ \t]*$/);
+  const heading = findAnswersHeading(report);
   if (!heading) return null;
   const start = heading.index;
   const afterHeading = start + heading[0].length;
