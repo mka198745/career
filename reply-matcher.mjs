@@ -2,7 +2,7 @@
  * reply-matcher.mjs — deterministic matcher that maps email reply candidates to application tracker entries.
  */
 
-import { inviteEvidence, refusedInviteSpans } from './lib/invite-evidence.mjs';
+import { cancellationReadings, inviteEvidence, joinWrappedLines, refusedInviteSpans } from './lib/invite-evidence.mjs';
 import { isPlaceholderCompany } from './lib/placeholder-cell.mjs';
 import { parseAppliedDate } from './followup-cadence.mjs';
 import { companiesMatchIgnoringCorporateForm, LEGAL_SUFFIXES } from './tracker-utils.mjs';
@@ -1127,8 +1127,9 @@ function withoutRefusedInvites(text, keywords, subject, subjectKeywords = keywor
 }
 
 export function classifyReply(cand) {
-  const subject = cand.subject || '';
-  const body = cand.body_snippet || '';
+  // A phrase is the same phrase when its sentence wraps onto the next line.
+  const subject = joinWrappedLines(cand.subject || '');
+  const body = joinWrappedLines(cand.body_snippet || '');
   const text = `${cand.from || ''} ${subject} ${body}`;
   const subjectAt = String(cand.from || '').length + 1;
   const textLower = text.toLowerCase();
@@ -1291,10 +1292,13 @@ export function classifyReply(cand) {
   // an Interview unless it asks for an action first. Receipt wording alone
   // still reads as one. Dates are read relative to when the email arrived.
   const received = new Date(cand?.received_at ?? cand?.receivedAt ?? cand?.email_date ?? cand?.date ?? NaN);
-  const invite = inviteEvidence({ subject: frenchDropsSubject ? '' : subject, text: body, from: cand.from || '', ...(Number.isNaN(received.getTime()) ? {} : { date: received }) });
+  const evidenceOf = (text) => inviteEvidence({ subject: frenchDropsSubject ? '' : subject, text, from: cand.from || '', ...(Number.isNaN(received.getTime()) ? {} : { date: received }) });
+  const invite = evidenceOf(body);
   // A cancelled interview, with nothing offered instead, is for the user to read:
-  // the interview words below would suggest Interview.
-  if (invite.calledOff) {
+  // the interview words below would suggest Interview. A joined line can turn a
+  // cancellation into a condition ("... has been cancelled" over "if you have any
+  // questions"), so one found in another reading of the body counts too.
+  if (invite.calledOff || cancellationReadings(cand.body_snippet).some((read) => evidenceOf(read).calledOff)) {
     return {
       type: 'Unknown',
       evidence: ['interview called off, nothing else invites'],
