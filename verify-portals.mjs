@@ -1177,7 +1177,7 @@ export function printResults(results) {
     } else {
       detail = r.reason || '';
     }
-    console.log(`  ${icon} ${r.name} — ${detail}`);
+    console.log(`  ${icon} ${sanitizeForTerminal(r.name)} — ${detail}`);
   }
 }
 
