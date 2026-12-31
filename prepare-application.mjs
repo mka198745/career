@@ -184,6 +184,11 @@ function readProfile() {
 function readCover() {
   if (!coverPath) return null;
   const abs = resolve(DATA_ROOT, coverPath);
+  const relCover = relative(outputDir, abs);
+  if (relCover === '' || relCover.startsWith('..') || isAbsolute(relCover)) {
+    console.error(`Error: --cover must point to a file inside output/ (got ${coverPath})`);
+    process.exit(1);
+  }
   if (!existsSync(abs)) {
     console.error(`Warning: cover letter not found at ${coverPath} — skipping`);
     return null;
