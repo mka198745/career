@@ -1,6 +1,6 @@
 import path from "node:path";
 import { careerOpsRoot } from "@/lib/career-ops";
-import { atomicWrite } from "@/lib/core/safe-write";
+import { atomicWrite, resolveUserFileWriteTarget } from "@/lib/core/safe-write";
 import { readJsonObject } from "@/lib/json-body";
 import { MAX_APPEARANCE_BYTES, normalizeAppearance } from "@/lib/appearance-schema.mjs";
 import { readJsonFile } from "@/lib/json-file.mjs";
@@ -43,7 +43,9 @@ export async function PUT(req: Request) {
   // Re-check the file now: it may have become damaged since the page loaded.
   if (current().state === "damaged") return Response.json({ error: DAMAGED }, { status: 409 });
   try {
-    atomicWrite(file(), JSON.stringify(normalizeAppearance(body), null, 2));
+    // Follow a linked config/ui-appearance.json so the save updates the shared
+    // file instead of replacing the link with a regular copy.
+    atomicWrite(resolveUserFileWriteTarget(file()), JSON.stringify(normalizeAppearance(body), null, 2));
     return Response.json({ ok: true });
   } catch {
     return Response.json({ error: "Could not write config/ui-appearance.json." }, { status: 500 });
