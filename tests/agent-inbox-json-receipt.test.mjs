@@ -31,5 +31,43 @@ test('add --json prints a receipt and keeps the request text clean', (t) => {
   assert.equal(res.status, 0, res.stderr);
   assert.deepEqual(JSON.parse(res.stdout), { item: 1, state: 'pending' });
   assert.match(readFileSync(inbox, 'utf8'), /evaluate https:\/\/acme\.example\/jobs\/42$/m);
-  assert.doesNotMatch(readFileSync(innox, 'utf8'), /--json/);
+  assert.doesNotMatch(readFileSync(inbox, 'utf8'), /--json/);
+});
+
+test('get looks up pending and resolved items without changing the inbox', (t) => {
+  const { inbox, run } = sandbox(t);
+  assert.equal(run('add', 'first request', '--json').status, 0);
+  const before = readFileSync(inbox, 'utf8');
+  const pending = run('get', '1', '--json');
+  assert.equal(pending.status, 0, pending.stderr);
+  assert.deepEqual(JSON.parse(pending.stdout), { item: 1, state: 'pending' });
+  assert.equal(readFileSync(inbox, 'utf8'), before, 'get must not change the inbox');
+
+  const human = run('get', '1');
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /^#1 \[ \] .*first request/m);
+
+  assert.equal(run('resolve', '1', '--result', 'done').status, 0);
+  const resolved = run('get', '1', '--json');
+  assert.equal(resolved.status, 0, resolved.stderr);
+  assert.deepEqual(JSON.parse(resolved.stdout), { item: 1, state: 'resolved' });
+
+  const second = run('add', 'second request', '--json');
+  assert.deepEqual(JSON.parse(second.stdout), { item: 2, state: 'pending' });
+});
+
+test('get errors are structured JSON with exit 1 and leak no inbox entries', (t) => {
+  const { run } = sandbox(t);
+  assert.equal(run('add', 'secret employer request', '--json').status, 0);
+  const plain = run('get');
+  assert.equal(plain.status, 1);
+  assert.doesNotMatch(plain.stderr, /secret employer request/);
+  for (const args of [['get', '--json'], ['get', '0', '--json'], ['get', 'abc', '--json'], ['get', '9', '--json'], ['get', '1', '2', '--json']]) {
+    const res = run(...args);
+    assert.equal(res.status, 1, `${JSON.stringify(args)} must exit 1`);
+    assert.equal(res.stdout, '', 'errors print nothing to stdout');
+    const parsed = JSON.parse(res.stderr);
+    assert.deepEqual(Object.keys(parsed), ['error']);
+    assert.doesNotMatch(res.stderr, /secret employer request/);
+  }
 });
