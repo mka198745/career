@@ -334,6 +334,48 @@ try {
     }
   }
 
+  // Pay comes as separate fields; without it salary_filter passed every posting
+  // (#10587). Only a visible, yearly range is kept.
+  {
+    const posting = (title, pay) => ({ title, url: `https://acme.pinpointhq.com/postings/${title}`, ...pay });
+    const yearly = {
+      compensation_visible: true, compensation_frequency: 'year', compensation_currency: 'USD',
+      compensation_minimum: 55000, compensation_maximum: 70000,
+    };
+    const rows = parsePinpointResponse({ data: [
+      posting('yearly', yearly),
+      posting('hidden', { ...yearly, compensation_visible: false }),
+      posting('hourly', { ...yearly, compensation_frequency: 'hour', compensation_minimum: 20, compensation_maximum: 25 }),
+      posting('max-only', { ...yearly, compensation_minimum: null }),
+      posting('no-amounts', { ...yearly, compensation_minimum: null, compensation_maximum: null }),
+      posting('zero-min', { ...yearly, compensation_minimum: 0 }),
+      posting('text-amounts', { ...yearly, compensation_minimum: '55000', compensation_maximum: '70000' }),
+      posting('all-zero', { ...yearly, compensation_minimum: 0, compensation_maximum: 0 }),
+      posting('zero-only', { ...yearly, compensation_minimum: 0, compensation_maximum: null }),
+      posting('wrong-types', { ...yearly, compensation_minimum: true, compensation_maximum: [70000] }),
+      posting('unstated', {}),
+    ] }, 'Acme');
+    const salaries = Object.fromEntries(rows.map((r) => [r.title, r.salary]));
+    const is = (s, min, max) => s?.min === min && s?.max === max && s?.currency === 'USD';
+
+    if (is(salaries.yearly, 55000, 70000)) pass('parsePinpointResponse carries a visible yearly range as salary');
+    else fail(`yearly salary = ${JSON.stringify(salaries.yearly)}`);
+
+    if (is(salaries['max-only'], 70000, 70000)) pass('parsePinpointResponse fills a one-sided range from the bound it has');
+    else fail(`max-only salary = ${JSON.stringify(salaries['max-only'])}`);
+
+    if (is(salaries['zero-min'], 0, 70000)) pass('parsePinpointResponse keeps a 0 minimum beside a positive maximum');
+    else fail(`zero-min salary = ${JSON.stringify(salaries['zero-min'])}`);
+
+    if (is(salaries['text-amounts'], 55000, 70000)) pass('parsePinpointResponse reads amounts written as numeric text');
+    else fail(`text-amounts salary = ${JSON.stringify(salaries['text-amounts'])}`);
+
+    const without = ['hidden', 'hourly', 'no-amounts', 'all-zero', 'zero-only', 'wrong-types', 'unstated'];
+    const wrong = without.filter((title) => !rows.some((r) => r.title === title) || salaries[title] !== undefined);
+    if (wrong.length === 0) pass('parsePinpointResponse gives no salary for hidden, non-yearly, zero or unusable pay');
+    else fail(`salary should be absent on: ${wrong.join(', ')}`);
+  }
+
 } catch (e) {
   fail(`pinpoint provider tests crashed: ${e.message}`);
 }
