@@ -19,7 +19,7 @@
  *
  * Fully local-first and human-in-the-loop: nothing here auto-submits. Queued
  * items are *intents* for the agent to action and the user to review. Markdown
- * checklist, no database, no server, no dependencies — edit it by or via
+ * checklist, no database, no server, no dependencies — edit it by hand or via
  * this CLI. A tool (a dashboard, a script, cron) queues through `add`, which
  * takes the lock. The protocol an agent follows is documented in
  * modes/agent-inbox.md.
@@ -33,9 +33,7 @@
  * Usage:
  *   node agent-inbox.mjs add "evaluate https://acme.com/jobs/42"
  *   node agent-inbox.mjs add "follow-up alert: 5 overdue" --supersede "follow-up alert:"
- *   node agent-inbox.mjs add "evaluate https://acme.com/jobs/42" --json  # {"item":1,"state":"pending"}
  *   node agent-inbox.mjs list [--all]                 # pending only, or every item
- *   node agent-inbox.mjs get 1 [--json]               # one item by number; never changes the inbox
  *   node agent-inbox.mjs resolve 1 [--expect "Acme"] [--result "scored 4.3 — report 012"]
  */
 
@@ -44,6 +42,7 @@ import {
 } from 'fs';
 import { dirname, join, resolve as resolvePath } from 'path';
 import { fileURLToPath } from 'url';
+import { canonicalSavePath } from './lib/lock-path.mjs';
 import { withPipelineLock } from './pipeline-lock.mjs';
 import { appendLedgerRows, writeFileAtomic } from './tracker-utils.mjs';
 import { localToday } from './lib/local-today.mjs';
@@ -103,8 +102,9 @@ function ensureGitignored() {
 }
 
 function oneLine(s) {
-  // markdown-checklist-safe: collapse newlines to a single bullet line while preserving tabs
-  return String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  // markdown-checklist-safe: collapse newlines to a single bullet line while preserving tabs.
+  // Pasted text can also hold the invisible line breaks U+2028 and U+2029.
+  return String(s ?? '').replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ').trim();
 }
 
 // MUST be called with the queue lock held — see add(). Creating the file is
@@ -132,12 +132,15 @@ function ensureFile() {
 
 // Parse the checklist into items, in file order. `num` is the stable 1-based
 // item number used by `list` and `resolve` — it is the position in the FULL
-// list, so resolving an item never renumbers the others.
+// list, so resolving an item never renumbers the others. The text is
+// `[^\r]*`, not `.*`: a dot also stops at U+2028 and U+2029, which pasted text can
+// hold, and the item was lost. web/src/lib/agent-inbox-parse.mjs has to count the
+// same items.
 function parseItems() {
   if (!existsSync(PATH)) return [];
   const items = [];
   readFileSync(PATH, 'utf8').split('\n').forEach((line, i) => {
-    const m = /^- \[([ xX])\]\s*(.*)$/.exec(line.trim());
+    const m = /^- \[([ xX])\]\s*([^\r]*)$/.exec(line.trim());
     if (m) items.push({ num: items.length + 1, line: i, done: m[1].toLowerCase() === 'x', text: m[2] });
   });
   return items;
@@ -147,7 +150,7 @@ function parseItems() {
 // same-directory temp file and rename, through a symlink, keeping the mode).
 // MUST be called with the queue lock held.
 function writeQueue(lines) {
-  const real = realpathSync(PATH);
+  const real = canonicalSavePath(PATH);
   writeFileAtomic(real, lines.join('\n'), { mode: statSync(real).mode & 0o7777 });
 }
 
@@ -224,7 +227,7 @@ async function add() {
     args.splice(at, spaced ? 2 : 1);
   }
   const text = oneLine(args.join(' '));
-  if (!text) fail('add needs a request, e.g. node agent-inbox.mjs add "evaluate https://>..."');
+  if (!text) fail('add needs a request, e.g. node agent-inbox.mjs add "evaluate https://..."');
   // Append rather than rewrite. This is the queue's concurrent path — anything
   // running in the background can drop an item in — and a read-whole-file /
   // write-whole-file cycle loses every request that lands between the two. With
@@ -250,7 +253,7 @@ async function add() {
   // timeoutMs is raised from the shared 8s default because this queue's whole
   // point is bursty concurrent writers (a dashboard, a script, cron all drop
   // items at once), and lock acquisition is a retry lottery, not a fair queue.
-  // Serving N herded waiters is the coupon-collector problem: ~N·H(T) rounds,
+  // Serving N herded waiters is the coupon-collector problem: ~N·H(N) rounds,
   // so 30 concurrent adds need ~120 rounds while 8000/80 = 100 only affords
   // ~100. On the slow, contended windows-latest runner that shortfall makes one
   // waiter time out and its item is LOST, the exact #2777 drop, reappearing as
@@ -296,7 +299,7 @@ async function add() {
         // The last element is what follows the final newline: '' when the file
         // ends with one, else an unterminated last line that needs its own.
         const tail = lines.pop();
-        if (tail) lines.push(eol === '\r\n' && !tail.endsWith('\r') ? `${tail}\r\n` : tail);
+        if (tail) lines.push(eol === '\r\n' && !tail.endsWith('\r') ? `${tail}\r` : tail);
         lines.push(item + eol);
         writeQueue(lines);
         newNum = parseItems().length;
@@ -347,7 +350,7 @@ function list() {
   const items = parsed.filter((it) => all || !it.done);
   if (!items.length) return process.stdout.write(all ? 'Inbox is empty.\n' : 'No pending items.\n');
   items.forEach((it) => {
-    process.stdout.write(`${String(it.num).padTart(2)}. [${it.done ? 'x' : ' '}] ${it.text}\n`);
+    process.stdout.write(`${String(it.num).padStart(2)}. [${it.done ? 'x' : ' '}] ${it.text}\n`);
   });
   // Explain the gaps rather than let them read as a display bug.
   if (items.length < parsed.length) {
@@ -361,8 +364,9 @@ function list() {
  * Extract the displayed timestamp and request text from a parsed checklist item
  * by stripping any completion result suffix and splitting the local timestamp.
  * A resolved item gives two requests, up to its last "→ result:" and up to its
- * first. They differ only when the request contains the text, and the web inbox
- * page (web/src/lib/agent-inbox-parse.mjs) sends the request up to the first.
+ * first. They differ only when the request contains the text. The web inbox page
+ * (web/src/lib/agent-inbox-parse.mjs) sends the request up to the last; an older
+ * web/, which updates separately from this script, sends it up to the first.
  */
 function extractItemIdentity(target) {
   const marks = target.done ? resultMarks(target.text) : [];
@@ -395,7 +399,7 @@ async function mutateItem(cmdName, handler) {
     if (expects.includes('')) return { error: '--expect needs a substring, e.g. --expect "Dana-Farber"' };
     const missing = expects.find((expect) => !target.text.toLowerCase().includes(expect.toLowerCase()));
     if (missing !== undefined) {
-      return { error: `item #${n} does not contain --expect ${JSON.stringify(missing)} — ef refusing to ${cmdName}:\n  #${n}: ${target.text}` };
+      return { error: `item #${n} does not contain --expect ${JSON.stringify(missing)} — refusing to ${cmdName}:\n  #${n}: ${target.text}` };
     }
     const exactExpects = optAll('expect-exact');
     if (exactExpects.includes('')) return { error: '--expect-exact needs the exact expected request text' };
@@ -411,15 +415,15 @@ async function mutateItem(cmdName, handler) {
       return actualIdentity.timestamp !== targetStamp;
     });
     if (stampMismatch !== undefined) {
-      return { error: `item #${n} does not match --expect-stamp ${JSON.stringify(stampMismatch)} — ef refusing to ${cmdName}:\n  #${n}: ${target.text}` };
+      return { error: `item #${n} does not match --expect-stamp ${JSON.stringify(stampMismatch)} — refusing to ${cmdName}:\n  #${n}: ${target.text}` };
     }
 
     const lines = readFileSync(PATH, 'utf8').split('\n');
     const result = handler({ n, target, lines });
     if (result?.error) return result;
 
-    // Replace, don't rewrite in place. The lock serialises writers, but `list` and
-    // anything reading the file by hand do not take it, and writeFileSync
+    // Replace, don't rewrite in place. The lock serialises writers, but `list`
+    // and anything reading the file by hand do not take it, and writeFileSync
     // truncates before it writes: a reader in that window, or a crash inside
     // it, sees a queue with items missing. writeQueue uses a same-directory temp
     // file renamed over the real path, keeping file permissions.
@@ -472,7 +476,7 @@ async function reopen() {
     const cr = lines[target.line].endsWith('\r') ? '\r' : '';
     const body = lines[target.line]
       .replace(/\r$/, '')
-      .replace(/^(\s*-\s*)\[[xX]\]\s*/, '$1[ ] : '');
+      .replace(/^(\s*-\s*)\[[xX]\]\s*/, '$1[ ] ');
     lines[target.line] = body.slice(0, resultMarks(body).at(-1)) + cr;
     return {};
   });
