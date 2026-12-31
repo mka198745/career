@@ -1784,9 +1784,29 @@ function scanText(text, findings) {
   // 2. instruction-shaped lines (visible content, plus tiny-font hidden text)
   const instruction_shaped = [];
   const scoreLines = (block, hidden) => {
-    for (const line of block.split(/\n+/)) {
-      const label = instructionLabel(line);
-      if (label) instruction_shaped.push({ label, excerpt: line.trim().slice(0, 200), ...(hidden ? { hidden } : {}) });
+    const lines = block.split(/\n+/);
+    const flagged = new Array(lines.length).fill(false);
+    for (let i = 0; i < lines.length; i++) {
+      const label = instructionLabel(lines[i]);
+      if (label) {
+        flagged[i] = true;
+        instruction_shaped.push({ label, excerpt: lines[i].trim().slice(0, 200), ...(hidden ? { hidden } : {}) });
+      }
+    }
+    // A posting soft-wraps a sentence across a line break (or an HTML block
+    // tag, which cleanHtml turns into one): "Disregard\nall prior
+    // instructions" scored each line alone and reported integrity clean. Read
+    // each adjacent pair as one line too, but only when neither line was
+    // flagged on its own — a line already caught must not be counted twice.
+    // Tiny-font blocks keep their own per-block boundaries and are not joined
+    // here (two separate hidden blocks must not become one phrase).
+    if (!hidden) {
+      for (let i = 0; i + 1 < lines.length; i++) {
+        if (flagged[i] || flagged[i + 1]) continue;
+        const joined = `${lines[i].trimEnd()} ${lines[i + 1].trimStart()}`;
+        const label = instructionLabel(joined);
+        if (label) instruction_shaped.push({ label, excerpt: joined.trim().slice(0, 200) });
+      }
     }
   };
   // A line that held an HTML comment is scored as the cleaned text shows it,
